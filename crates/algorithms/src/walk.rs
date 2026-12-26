@@ -170,14 +170,14 @@ impl<'l> PathWalker<'l> {
         let mut distance = self.leftover + d;
         let mut x = 0.0;
         while distance >= self.next_distance {
+            x += (self.next_distance - self.leftover) * inv_d;
             if self.num_attributes > 0 {
-                let t2 = t.end * self.next_distance / distance;
+                let t2 = t.start + x * (t.end - t.start);
                 for i in 0..self.num_attributes {
                     self.attribute_buffer[i] =
                         self.prev_attributes[i] * (1.0 - t2) + attributes[i] * t2;
                 }
             }
-            x += (self.next_distance - self.leftover) * inv_d;
             let (position, tangent) = pos_cb(x);
             self.prev = position;
             self.leftover = 0.0;
@@ -540,5 +540,28 @@ fn walk_non_advancing_interval() {
         walker.line_to(point(100.0, 0.0));
         walker.line_to(point(100.0, 100.0));
         walker.end(true);
+    }
+}
+
+#[test]
+fn walk_attributes() {
+    let positions = &mut Vec::new();
+    let mut pattern = RegularPattern {
+        interval: 2.0,
+        callback: |event: WalkerEvent| {
+            positions.push((event.position.x, event.attributes[0]));
+            true
+        },
+    };
+
+    let mut walker = PathWalker::with_attributes(1, 1.0, 0.1, &mut pattern);
+    walker.begin(point(0.0, 0.0), &[0.0]);
+    walker.line_to(point(10.0, 0.0), &[10.0]);
+    walker.quadratic_bezier_to(point(15.0, 0.0), point(20.0, 0.0), &[20.0]);
+    walker.end(false);
+
+    assert_eq!(positions.len(), 10);
+    for (x, attribute) in positions {
+        assert!((*x - *attribute).abs() < 0.001, "{attribute} at {x}");
     }
 }
