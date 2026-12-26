@@ -352,7 +352,10 @@ impl Hatcher {
         self.segment.b.tangent = vector(f32::NAN, f32::NAN);
         self.compute_tangents = options.compute_tangents;
 
-        let mut y = events.edges.first().unwrap().from.y + output.next_offset(0);
+        let Some(first_edge) = events.edges.first() else {
+            return;
+        };
+        let mut y = first_edge.from.y + output.next_offset(0);
         let mut y_max = y;
 
         for edge in &events.edges {
@@ -753,4 +756,24 @@ fn simple_hatching() {
         },
     );
     let _ = hatches.build();
+}
+
+#[test]
+fn hatch_without_edges() {
+    use lyon_path::Path;
+
+    let mut single_point = Path::builder();
+    single_point.begin(point(1.0, 1.0));
+    single_point.end(false);
+
+    for path in [Path::new(), single_point.build()] {
+        Hatcher::new().hatch_path(
+            path.iter(),
+            &HatchingOptions::DEFAULT,
+            &mut RegularHatchingPattern {
+                interval: 1.0,
+                callback: &mut |_: &HatchSegment| panic!("nothing to hatch"),
+            },
+        );
+    }
 }
