@@ -49,9 +49,10 @@ pub fn add_rounded_polygon<B: PathBuilder>(
         let turn_winding = get_winding(p_current, p_next, p_after_next);
 
         //Draw the arc near p_next
+        let arc_radius = clamped_radius * half_angle_tangent(p_current, p_next, p_after_next);
         arc(
             builder,
-            Vector::new(clamped_radius, clamped_radius),
+            Vector::new(arc_radius, arc_radius),
             Angle { radians: 0.0 },
             ArcFlags {
                 large_arc: false,
@@ -70,6 +71,18 @@ fn clamp_radius(radius: f32, p_previous: Point, p_current: Point, p_next: Point)
     let shorter_edge = ((p_current - p_next).length()).min((p_previous - p_current).length());
 
     radius.min(shorter_edge * 0.5)
+}
+
+/// The tangent of half the angle between the two edges at `p_current`, zero if they are in line.
+fn half_angle_tangent(p_previous: Point, p_current: Point, p_next: Point) -> f32 {
+    let a = (p_previous - p_current).normalize();
+    let b = (p_next - p_current).normalize();
+    let sum = (a + b).length();
+    if sum < 1e-3 {
+        return 0.0;
+    }
+
+    (a - b).length() / sum
 }
 
 fn get_point_between(p1: Point, p2: Point, radius: f32) -> Point {
@@ -171,7 +184,7 @@ fn rounded_polygon() {
         .collect::<alloc::vec::Vec<_>>()
         .concat();
 
-    assert_eq!(actual_event_types, "blqqlqqlqqlqqlqqlqqlqqe");
+    assert_eq!(actual_event_types, "blqqlqqqlqqqlqqqlqqlqqlqqe");
 
     let expected_lines = std::vec![
         (point(-0.8, -0.3), point(-0.2, -0.3)),
@@ -206,4 +219,37 @@ fn rounded_polygon() {
         assert!(e.from().approx_eq(&previous));
         previous = e.to();
     }
+}
+
+#[test]
+fn rounded_octagon_stays_inside() {
+    use crate::geom::point;
+
+    // The first corner is on a straight line.
+    let points = [
+        point(0.0, -5.0),
+        point(2.0, -5.0),
+        point(5.0, -2.0),
+        point(5.0, 2.0),
+        point(2.0, 5.0),
+        point(-2.0, 5.0),
+        point(-5.0, 2.0),
+        point(-5.0, -2.0),
+        point(-2.0, -5.0),
+    ];
+    let polygon = Polygon {
+        points: &points,
+        closed: true,
+    };
+
+    let mut builder = lyon_path::Path::builder();
+    add_rounded_polygon(&mut builder, polygon, 1.0, lyon_path::NO_ATTRIBUTES);
+    let path = builder.build();
+
+    let bounds = crate::aabb::bounding_box(path.iter());
+    let expected = euclid::default::Box2D::new(point(-5.0, -5.0), point(5.0, 5.0));
+    assert!(
+        expected.inflate(0.001, 0.001).contains_box(&bounds),
+        "{bounds:?}"
+    );
 }
