@@ -421,10 +421,7 @@ impl PathParser {
         let line = src.line;
         let column = src.col;
 
-        if src.current == '-' {
-            self.float_buffer.push('-');
-            src.advance_one();
-        }
+        self.parse_sign(src);
 
         while src.current.is_numeric() {
             self.float_buffer.push(src.current);
@@ -445,10 +442,7 @@ impl PathParser {
             self.float_buffer.push(src.current);
             src.advance_one();
 
-            if src.current == '-' {
-                self.float_buffer.push('-');
-                src.advance_one();
-            }
+            self.parse_sign(src);
 
             while src.current.is_numeric() {
                 self.float_buffer.push(src.current);
@@ -463,6 +457,13 @@ impl PathParser {
                 line,
                 column,
             }),
+        }
+    }
+
+    fn parse_sign(&mut self, src: &mut Source<impl Iterator<Item = char>>) {
+        if src.current == '-' || src.current == '+' {
+            self.float_buffer.push(src.current);
+            src.advance_one();
         }
     }
 
@@ -667,7 +668,7 @@ fn bad_numbers() {
     assert!(bad_number("M 0 *2"));
     assert!(bad_number("M 0 e"));
     assert!(bad_number("M 0 1e"));
-    assert!(bad_number("M 0 +1"));
+    assert!(bad_number("M 0 +-1"));
 }
 
 #[test]
@@ -766,4 +767,18 @@ fn issue_919() {
         &mut Source::new("0 0M".chars()),
         &mut builder,
     );
+}
+
+#[test]
+fn plus_signs() {
+    let mut builder = Path::builder();
+    PathParser::new()
+        .parse(
+            &ParserOptions::DEFAULT,
+            &mut Source::new("M+10+2e+1".chars()),
+            &mut builder,
+        )
+        .unwrap();
+    let start = builder.build().iter().next().unwrap().from();
+    assert_eq!(start, point(10.0, 20.0));
 }
