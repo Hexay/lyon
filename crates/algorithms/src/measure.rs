@@ -479,7 +479,10 @@ impl<'l, PS: PositionStore, AS: AttributeStore> PathSampler<'l, PS, AS> {
     /// Move the pointer so the given point is on the current segment.
     fn move_cursor(&mut self, dist: f32) {
         if dist == 0.0 {
-            self.cursor = 1;
+            // Empty sub-paths at the start only have a `Begin` event.
+            let events = self.events;
+            let is_segment = |edge: &Edge| !matches!(events[edge.index], IdEvent::Begin { .. });
+            self.cursor = self.edges.iter().position(is_segment).unwrap_or(1);
             return;
         }
         if self.in_bounds(dist) {
@@ -1124,4 +1127,26 @@ fn zero_length_when_first_2_points_are_same() {
             }
         ]
     );
+}
+
+#[test]
+fn sample_start_after_empty_sub_path() {
+    let mut path = Path::builder();
+    path.begin(point(0.0, 0.0));
+    path.end(false);
+    path.begin(point(10.0, 10.0));
+    path.line_to(point(20.0, 10.0));
+    path.end(false);
+    let path = path.build();
+
+    let measure = PathMeasurements::from_path(&path, 0.01);
+    let mut sampler = measure.create_sampler(&path, SampleType::Distance);
+    let sample = sampler.sample(0.0);
+    assert_eq!(sample.position(), point(10.0, 10.0));
+    assert_eq!(sample.tangent(), vector(1.0, 0.0));
+
+    let mut start = Path::builder();
+    sampler.split_range(0.0..5.0, &mut start);
+    let end = start.build().iter().last().unwrap().from();
+    assert_eq!(end, point(15.0, 10.0));
 }
