@@ -217,8 +217,10 @@ impl<'l> PathWalker<'l> {
         self.first = to;
         self.prev = to;
 
-        if let Some(distance) = self.pattern.begin(self.next_distance) {
+        if let Some(distance) = self.pattern.begin(self.next_distance - self.leftover) {
             self.next_distance = distance;
+            self.advancement += self.leftover;
+            self.leftover = 0.0;
         } else {
             self.done = true;
         }
@@ -541,4 +543,35 @@ fn walk_non_advancing_interval() {
         walker.line_to(point(100.0, 100.0));
         walker.end(true);
     }
+}
+
+#[test]
+fn walk_restart_at_each_sub_path() {
+    struct Restart(Vec<(f32, f32)>);
+
+    impl Pattern for Restart {
+        fn begin(&mut self, leftover: f32) -> Option<f32> {
+            assert!(self.0.is_empty() || leftover == 2.0);
+            Some(0.0)
+        }
+
+        fn next(&mut self, event: WalkerEvent) -> Option<f32> {
+            self.0.push((event.position.x, event.distance));
+            Some(3.0)
+        }
+    }
+
+    let mut path = crate::path::Path::builder();
+    for x in [0.0, 100.0] {
+        path.begin(point(x, 0.0));
+        path.line_to(point(x + 4.0, 0.0));
+        path.end(false);
+    }
+
+    let mut pattern = Restart(Vec::new());
+    walk_along_path(path.build().iter(), 0.0, 0.1, &mut pattern);
+    assert_eq!(
+        pattern.0,
+        [(0.0, 0.0), (3.0, 3.0), (100.0, 4.0), (103.0, 7.0)]
+    );
 }
