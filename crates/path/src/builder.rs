@@ -1285,7 +1285,9 @@ impl<Builder: PathBuilder> WithSvg<Builder> {
             return;
         }
 
-        let start_angle = (self.current_position - center).angle_from_x_axis() - x_rotation;
+        // `Arc` takes angles on the unit circle that is stretched into the ellipse.
+        let v = Rotation::new(-x_rotation).transform_vector(self.current_position - center);
+        let start_angle = vector(v.x * radii.y, v.y * radii.x).angle_from_x_axis();
 
         let arc = Arc {
             center,
@@ -1820,4 +1822,29 @@ fn top_right_rounded_rect() {
     let tr = path.iter().skip(2).next().unwrap();
     assert_eq!(tr.from(), point(98., 0.));
     assert_eq!(tr.to(), point(100., 2.));
+}
+
+#[test]
+fn elliptic_arc_ends_at_the_given_point() {
+    use crate::Path;
+
+    for rotation in [0.0, 30.0, 200.0] {
+        let mut p = Path::svg_builder();
+        p.move_to(point(0.0, 0.0));
+        p.arc_to(
+            vector(100.0, 50.0),
+            Angle::degrees(rotation),
+            ArcFlags {
+                large_arc: false,
+                sweep: true,
+            },
+            point(60.0, 40.0),
+        );
+        let end = p.current_position();
+        assert!((end - point(60.0, 40.0)).length() < 0.05, "{end:?}");
+
+        // The arc starts at the current position, so there is no line to its start.
+        let path = p.build();
+        assert!(!path.iter().any(|e| matches!(e, crate::Event::Line { .. })));
+    }
 }
