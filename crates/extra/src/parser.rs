@@ -184,7 +184,7 @@ impl PathParser {
         self.current_position = point(0.0, 0.0);
         let mut first_position = point(0.0, 0.0);
 
-        let mut need_start = false;
+        let mut need_start = true;
         let mut prev_cubic_ctrl = None;
         let mut prev_quadratic_ctrl = None;
         let mut implicit_cmd = 'M';
@@ -206,7 +206,7 @@ impl PathParser {
                 cmd = implicit_cmd;
             }
 
-            if need_start && cmd != 'm' && cmd != 'M' {
+            if need_start && "lhvqtcsaz".contains(cmd.to_ascii_lowercase()) {
                 return Err(ParseError::MissingMoveTo {
                     command: cmd,
                     line: cmd_line,
@@ -766,4 +766,16 @@ fn issue_919() {
         &mut Source::new("0 0M".chars()),
         &mut builder,
     );
+}
+
+#[test]
+fn first_command_is_not_a_moveto() {
+    for src in ["L 1 1", "h 1", "Z", "a 1 1 0 0 0 2 2"] {
+        let res = PathParser::new().parse(
+            &ParserOptions::DEFAULT,
+            &mut Source::new(src.chars()),
+            &mut Path::builder(),
+        );
+        assert!(matches!(res, Err(ParseError::MissingMoveTo { .. })));
+    }
 }
