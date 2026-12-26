@@ -1309,6 +1309,9 @@ impl<Builder: PathBuilder> WithSvg<Builder> {
                 .quadratic_bezier_to(curve.ctrl, curve.to, &self.attribute_buffer);
             self.current_position = curve.to;
         });
+
+        // A smooth curve after an arc has no control point to mirror.
+        self.last_cmd = Verb::LineTo;
     }
 
     /// Ensures the current sub-path has a moveto command.
@@ -1820,4 +1823,28 @@ fn top_right_rounded_rect() {
     let tr = path.iter().skip(2).next().unwrap();
     assert_eq!(tr.from(), point(98., 0.));
     assert_eq!(tr.to(), point(100., 2.));
+}
+
+#[test]
+fn smooth_curve_after_arc() {
+    use crate::{Event, Path};
+
+    let mut p = Path::svg_builder();
+    p.move_to(point(0.0, 0.0));
+    p.cubic_bezier_to(point(0.0, 5.0), point(10.0, 5.0), point(10.0, 0.0));
+    p.arc_to(
+        vector(10.0, 10.0),
+        Angle::degrees(0.0),
+        ArcFlags::default(),
+        point(30.0, 0.0),
+    );
+    let arc_end = p.current_position();
+    p.smooth_cubic_bezier_to(point(40.0, 5.0), point(40.0, 0.0));
+
+    let path = p.build();
+    let ctrl1 = path.iter().filter_map(|e| match e {
+        Event::Cubic { ctrl1, .. } => Some(ctrl1),
+        _ => None,
+    });
+    assert_eq!(ctrl1.last(), Some(arc_end));
 }
